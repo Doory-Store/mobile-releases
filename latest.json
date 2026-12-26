@@ -1,0 +1,9 @@
+{
+  "tag": "v1.0.0",
+  "published": "2026-12-25T19:37:57Z",
+  "size": 68999262,
+  "digest": "sha256:7acd2cf94130371521096a8554df445e750c30c581eccf9f0372047cd8378dff",
+  "signer": "be4e956b2f27d74fd00671cc05da283e3fb88ef5d573dadba7396d886168c9be",
+  "code": 1,
+  "testing": true
+}
