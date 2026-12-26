@@ -44,7 +44,7 @@ jobs:
           [[ "$code" =~ ^[1-9][0-9]*$ ]]
           jq --argjson testing "$testing" --arg signer "$signer" --argjson code "$code" '
             . as $release | .assets[] | select(.name=="Doory.apk") |
-            {tag:$release.tag_name, published:$release.published_at, size, digest, signer, code, testing}
+            {tag:$release.tag_name, published:$release.published_at, size, digest, signer:$signer, code:$code, testing:$testing}
           ' release.json > latest.json
       - name: Publish metadata for the storefront
         env:
