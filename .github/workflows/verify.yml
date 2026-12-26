@@ -1,0 +1,65 @@
+name: Verify Doory APK
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency: storefront-release
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the latest stable APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > release.json
+          tag=$(jq -er '.tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' release.json)
+          digest=$(jq -er '.assets[] | select(.name=="Doory.apk") | .digest' release.json)
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p Doory.apk
+          echo "${digest#sha256:}  Doory.apk" | sha256sum -c -
+      - name: Check signature and application identity
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs Doory.apk > signer.txt
+          if grep -qi 'Android Debug' signer.txt; then
+            echo '::warning::Debug APK excluded from the storefront.'
+            echo 'SKIP=true' >> "$GITHUB_ENV"
+            exit 0
+          fi
+          signer=$(awk '/certificate SHA-256 digest:/ {print $NF}' signer.txt)
+          [[ "$signer" =~ ^[a-f0-9]{64}$ ]]
+          "$tools/aapt" dump badging Doory.apk > package.txt
+          grep -q "^package: name='com[.]doory[.]doory_mobile' " package.txt
+          ! grep -q '^application-debuggable' package.txt || exit 1
+          code=$(sed -n "s/^package: .*versionCode='\\([0-9]*\\)'.*/\\1/p" package.txt)
+          [[ "$code" =~ ^[1-9][0-9]*$ ]]
+          jq --arg signer "$signer" --argjson code "$code" '
+            . as $release | .assets[] | select(.name=="Doory.apk") |
+            {tag:$release.tag_name, published:$release.published_at, size, digest, signer, code}
+          ' release.json > latest.json
+      - name: Publish metadata for the storefront
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          args=()
+          if gh api "$repo/contents/latest.json" > previous.json; then
+            jq -r .content previous.json | base64 -d > old.json
+            if cmp -s latest.json old.json; then exit 0; fi
+            jq -e --slurpfile old old.json '.signer == $old[0].signer and .code > $old[0].code' latest.json
+            args+=(-f "sha=$(jq -r .sha previous.json)")
+          fi
+          test "$(gh api "$repo/releases/latest" --jq .id)" = "$(jq -r .id release.json)"
+          gh api --method PUT "$repo/contents/latest.json" -f branch=main \
+            -f message="Publish verified Android release metadata" \
+            -f "content=$(base64 -w0 latest.json)" "${args[@]}"
