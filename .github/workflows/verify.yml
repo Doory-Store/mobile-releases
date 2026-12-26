@@ -29,24 +29,24 @@ jobs:
           set -euo pipefail
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs Doory.apk > signer.txt
-          if grep -qi 'Android Debug' signer.txt; then
-            echo '::warning::Debug APK excluded from the storefront.'
-            echo 'SKIP=true' >> "$GITHUB_ENV"
-            exit 0
-          fi
           signer=$(awk '/certificate SHA-256 digest:/ {print $NF}' signer.txt)
           [[ "$signer" =~ ^[a-f0-9]{64}$ ]]
           "$tools/aapt" dump badging Doory.apk > package.txt
           grep -q "^package: name='com[.]doory[.]doory_mobile' " package.txt
-          ! grep -q '^application-debuggable' package.txt || exit 1
+          testing=false
+          if grep -qi 'Android Debug' signer.txt || grep -q '^application-debuggable' package.txt; then
+            # Only the explicitly approved test asset can use the debug certificate.
+            jq -e '.tag_name == "v1.0.0" and any(.assets[]; .name == "Doory.apk" and
+              .digest == "sha256:7acd2cf94130371521096a8554df445e750c30c581eccf9f0372047cd8378dff")' release.json
+            testing=true
+          fi
           code=$(sed -n "s/^package: .*versionCode='\\([0-9]*\\)'.*/\\1/p" package.txt)
           [[ "$code" =~ ^[1-9][0-9]*$ ]]
-          jq --arg signer "$signer" --argjson code "$code" '
+          jq --argjson testing "$testing" --arg signer "$signer" --argjson code "$code" '
             . as $release | .assets[] | select(.name=="Doory.apk") |
-            {tag:$release.tag_name, published:$release.published_at, size, digest, signer, code}
+            {tag:$release.tag_name, published:$release.published_at, size, digest, signer, code, testing}
           ' release.json > latest.json
       - name: Publish metadata for the storefront
-        if: env.SKIP != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -56,7 +56,7 @@ jobs:
           if gh api "$repo/contents/latest.json" > previous.json; then
             jq -r .content previous.json | base64 -d > old.json
             if cmp -s latest.json old.json; then exit 0; fi
-            jq -e --slurpfile old old.json '.signer == $old[0].signer and .code > $old[0].code' latest.json
+            jq -e --slurpfile old old.json '(.testing == false) and ($old[0].testing == true or .signer == $old[0].signer) and .code > $old[0].code' latest.json
             args+=(-f "sha=$(jq -r .sha previous.json)")
           fi
           test "$(gh api "$repo/releases/latest" --jq .id)" = "$(jq -r .id release.json)"
