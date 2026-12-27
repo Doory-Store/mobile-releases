@@ -1,9 +1,9 @@
 {
-  "tag": "v1.0.1",
-  "published": "2026-12-26T20:18:14Z",
-  "size": 70861616,
-  "digest": "sha256:e8a550033d7a5102ac7fa256ae32ac398fc50cd6aee6331f14e60231b7d75fa3",
+  "tag": "v1.0.2",
+  "published": "2026-12-27T20:14:57Z",
+  "size": 71042388,
+  "digest": "sha256:7f9a57bbbe1e1d22222cb50bdcf3ede19bca93a492658ca193b9e0acd3a8abb3",
   "signer": "be4e956b2f27d74fd00671cc05da283e3fb88ef5d573dadba7396d886168c9be",
-  "code": 2,
+  "code": 3,
   "testing": true
 }
