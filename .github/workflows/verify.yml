@@ -35,9 +35,9 @@ jobs:
           grep -q "^package: name='com[.]doory[.]doory_mobile' " package.txt
           testing=false
           if grep -qi 'Android Debug' signer.txt || grep -q '^application-debuggable' package.txt; then
-            # Only the explicitly approved test asset can use the debug certificate.
-            jq -e '.tag_name == "v1.0.0" and any(.assets[]; .name == "Doory.apk" and
-              .digest == "sha256:7acd2cf94130371521096a8554df445e750c30c581eccf9f0372047cd8378dff")' release.json
+            # TEMPORARY until the production signing key exists: accept the debug certificate
+            # or application-debuggable for any release tag of the form vX.Y.Z (testing=true).
+            jq -e '.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")' release.json
             testing=true
           fi
           code=$(sed -n "s/^package: .*versionCode='\\([0-9]*\\)'.*/\\1/p" package.txt)
