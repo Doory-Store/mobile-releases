@@ -56,7 +56,9 @@ jobs:
           if gh api "$repo/contents/latest.json" > previous.json; then
             jq -r .content previous.json | base64 -d > old.json
             if cmp -s latest.json old.json; then exit 0; fi
-            jq -e --slurpfile old old.json '(.testing == false) and ($old[0].testing == true or .signer == $old[0].signer) and .code > $old[0].code' latest.json
+            # TEMPORARY until the production signing key exists: a testing build may replace a testing
+            # listing when versionCode increases.
+            jq -e --slurpfile old old.json '((.testing == false) or ($old[0].testing == true)) and ($old[0].testing == true or .signer == $old[0].signer) and .code > $old[0].code' latest.json
             args+=(-f "sha=$(jq -r .sha previous.json)")
           fi
           test "$(gh api "$repo/releases/latest" --jq .id)" = "$(jq -r .id release.json)"
